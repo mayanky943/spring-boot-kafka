@@ -1,0 +1,14 @@
+{
+  "namespace": "com.learning.kafka.avro",
+  "type": "record",
+  "name": "OrderAvro",
+  "doc": "Avro-defined order event. Schema is registered in the Confluent Schema Registry at runtime; consumers fetch by ID so producers/consumers can evolve independently.",
+  "fields": [
+    { "name": "orderId",    "type": "string" },
+    { "name": "customerId", "type": "string" },
+    { "name": "product",    "type": "string" },
+    { "name": "quantity",   "type": "int" },
+    { "name": "amount",     "type": "double" },
+    { "name": "createdAt",  "type": { "type": "long", "logicalType": "timestamp-millis" } }
+  ]
+}

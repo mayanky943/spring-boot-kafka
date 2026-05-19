@@ -1,0 +1,130 @@
+# =============================================================================
+# Spring Boot configuration.
+#
+# Every Kafka knob below is documented next to it so you can see WHAT it does
+# and WHY it matters.
+# =============================================================================
+server:
+  port: 8090
+
+spring:
+  application:
+    name: kafka-spring-boot-learning
+
+  # ----- Embedded H2 DB for persisting orders ------------------------------
+  datasource:
+    url: jdbc:h2:mem:learndb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true            # http://localhost:8090/h2-console
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+
+  # ----- Kafka core ---------------------------------------------------------
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    # ----- Producer defaults (overridden in KafkaProducerConfig for typed factories) ----
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # acks=all  -> wait for all in-sync replicas to confirm; strongest durability
+      acks: all
+      # retries on transient errors; with idempotence enabled, duplicates are avoided
+      retries: 3
+      properties:
+        # idempotent producer: dedupes retries within a single producer session
+        enable.idempotence: true
+        # max in-flight requests per connection (<=5 required with idempotence)
+        max.in.flight.requests.per.connection: 5
+        # how long send() blocks waiting for metadata / buffer space
+        delivery.timeout.ms: 120000
+        linger.ms: 5            # tiny batch wait => higher throughput, slight latency
+        compression.type: snappy
+
+    # ----- Consumer defaults --------------------------------------------------
+    consumer:
+      group-id: kafka-learning-app
+      auto-offset-reset: earliest   # start from beginning if no committed offset
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        # ErrorHandlingDeserializer wraps the real deserializer; if it fails the record
+        # goes to the error handler instead of poisoning the consumer thread.
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        # JsonDeserializer must be told which packages are safe to instantiate.
+        spring.json.trusted.packages: "com.learning.kafka.model,java.util,java.lang"
+        spring.json.value.default.type: com.learning.kafka.model.OrderEvent
+        # disable type headers when sender did not write them
+        spring.json.use.type.headers: true
+
+    # ----- Listener container -----------------------------------------------
+    listener:
+      # MANUAL_IMMEDIATE => caller acknowledges each record explicitly; gives at-least-once
+      # with precise offset control. Other options: RECORD, BATCH, TIME, COUNT, MANUAL.
+      ack-mode: manual_immediate
+      concurrency: 3                # number of consumer threads per listener
+      missing-topics-fatal: false   # don't fail to start if a topic isn't created yet
+
+    # ----- Streams ----------------------------------------------------------
+    streams:
+      application-id: kafka-learning-streams
+      properties:
+        default.key.serde: org.apache.kafka.common.serialization.Serdes$StringSerde
+        default.value.serde: org.springframework.kafka.support.serializer.JsonSerde
+        spring.json.trusted.packages: "com.learning.kafka.model,java.util,java.lang"
+        commit.interval.ms: 1000
+        # Streams produces internal/repartition topics; replication factor 1 is fine for dev.
+        replication.factor: 1
+
+    # ----- Avro / Schema Registry (used by AvroProducerConfig) --------------
+    properties:
+      schema.registry.url: http://localhost:8081
+
+# ----- Custom application properties (referenced by @Value) ----------------
+app:
+  kafka:
+    topics:
+      orders: orders-topic
+      orders-dlt: orders-topic.DLT
+      payments: payments-topic
+      inventory: inventory-topic
+      audit: audit-topic
+      retryable: retryable-topic
+      batch: batch-topic
+      filtered: filtered-topic
+      avro-orders: avro-orders-topic
+      reply-request: reply-request-topic
+      reply-response: reply-response-topic
+      tx-orders: tx-orders-topic
+      streams-input: streams-input-topic
+      streams-output: streams-output-topic
+
+# ----- Actuator endpoints --------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,kafka
+  endpoint:
+    health:
+      show-details: always
+
+# ----- OpenAPI / Swagger UI ------------------------------------------------
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+
+logging:
+  level:
+    root: INFO
+    com.learning.kafka: DEBUG
+    org.apache.kafka: WARN
+    org.springframework.kafka: INFO
